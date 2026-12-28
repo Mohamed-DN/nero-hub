@@ -77,6 +77,14 @@ pub fn change(db: &Db, a: &str, cmd: &str, t: &str, tail: &[&str], now: i64) -> 
         |r| r.get::<_, bool>(0),
     )?;
     let mut next = epoch;
+    check(
+        !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM holds WHERE ticket=? AND requested_by='!session')",
+            [t],
+            |r| r.get::<_, bool>(0),
+        )?,
+        "Session handoff pending",
+    )?;
     let mut dest = None;
     match cmd {
         "pause" => {

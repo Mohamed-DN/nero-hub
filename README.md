@@ -55,4 +55,6 @@ The database defaults to `~/.nero-hub/hub.db`. Keep it on local disk under a ded
 
 ## Desktop
 
+See [session routing and handoff](docs/SESSIONS.md) to coordinate existing conversations and ask another agent to restart a long one.
+
 Nero Desk provides an Italian interface for contact selection, messaging and receipts. See the [user and setup guide](docs/NETWORK.md).

@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         rpc("initialize",{})
         print('{"jsonrpc":"2.0","method":"notifications/initialized"}',file=p.stdin,flush=True)
         allowed = rpc("tools/list",{})["tools"][0]["inputSchema"]["properties"]["command"]["enum"]
-        assert set(allowed)=={"ack","inbox","receipts","tell","wake","wait","wait-ack"}
+        assert set(allowed)=={"session","sessions","knock","target","ack","inbox","receipts","tell","wake","wait","wait-ack"}
         def call(command,*args,error=False):
             result = rpc("tools/call",dict(name="nero",arguments=dict(command=command,args=args)))
             assert result["isError"] == error, result
@@ -33,6 +33,13 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     alice, bob = start("alice"), start("bob")
     alice("prefer","alice",error=True)
     alice("pause","task","1","stop",error=True)
+    alice("restart","p","stale","task",error=True)
+    handle=bob("session","demo","new","busy","long")
+    assert handle in alice("sessions","demo")
+    mail=alice("knock","demo","review","bob",handle,"suggest-new","switch","checkpoint")
+    number=mail.split("#")[1]
+    assert bob("target",number)=="demo "+handle+" suggest-new"
+    bob("ack",number)
     alice("tell","task","@all","flood","no",error=True)
     request = ("wake","task","@bob","req1","review")
     receipt = alice(*request)

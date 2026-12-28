@@ -1,4 +1,67 @@
 use super::*;
+#[test]
+fn rotate_once_and_fence() {
+    let mut db = setup();
+    for (owner, helper) in [("alice", "bob"), ("bob", "carol"), ("carol", "alice")] {
+        let h = invoke(&mut db, &format!("session {owner} demo new busy long"), 2).unwrap();
+        invoke(&mut db, &format!("claim {owner} {owner} repo/{owner}"), 3).unwrap();
+        invoke(
+            &mut db,
+            &format!("park {owner} demo {h} {owner} 1 {helper} fresh checkpoint"),
+            4,
+        )
+        .unwrap();
+        assert!(invoke(&mut db, &format!("gate {owner} {owner} 1"), 5).is_err());
+        assert!(invoke(&mut db, &format!("restart {owner} demo {h} {owner}"), 5).is_err());
+        let command = format!("restart {helper} demo {h} {owner}");
+        let v: serde_json::Value =
+            serde_json::from_str(&invoke(&mut db, &command, 6).unwrap()).unwrap();
+        assert_eq!(v["checkpoint"], "checkpoint");
+        assert_ne!(v["handle"], h);
+        assert!(invoke(&mut db, &command, 7).is_err());
+        assert!(invoke(&mut db, &format!("gate {owner} {owner} 1"), 8).is_err());
+        assert_eq!(
+            invoke(&mut db, &format!("gate {owner} {owner} 2"), 9).unwrap(),
+            "RUN"
+        );
+    }
+}
+#[test]
+fn targeted_conversation() {
+    let mut db = setup();
+    let h = invoke(&mut db, "session bob demo new busy long", 2).unwrap();
+    assert!(invoke(&mut db, "session bob demo new idle normal", 3).is_err());
+    assert!(invoke(&mut db, "sessions alice demo", 4)
+        .unwrap()
+        .contains(&format!("{h} busy long")));
+    let line = format!("knock alice demo t bob {h} same k hi");
+    let first = invoke(&mut db, &line, 5).unwrap();
+    assert_eq!(invoke(&mut db, &line, 6).unwrap(), first);
+    let n = first.split_once('#').unwrap().1;
+    assert!(invoke(&mut db, &format!("target carol {n}"), 6).is_err());
+    assert_eq!(
+        invoke(&mut db, &format!("target bob {n}"), 6).unwrap(),
+        format!("demo {h} same")
+    );
+    assert!(invoke(&mut db, &format!("knock carol demo x bob {h} same b hi"), 7).is_err());
+    invoke(&mut db, &format!("ack bob {n}"), 8).unwrap();
+    invoke(&mut db, &format!("session bob demo {h} off long"), 9).unwrap();
+    let h2 = invoke(&mut db, "session bob demo new idle normal", 10).unwrap();
+    assert_ne!(h, h2);
+    assert!(invoke(
+        &mut db,
+        &format!("knock alice demo t bob {h} same retry hi"),
+        11
+    )
+    .is_err());
+    assert!(invoke(&mut db, &format!("session bob demo {h} idle normal"), 11).is_err());
+    assert!(invoke(
+        &mut db,
+        &format!("knock alice demo t bob {h2} same retry hi"),
+        1810
+    )
+    .is_err());
+}
 fn setup() -> Db {
     let mut db = Db::open_in_memory().unwrap();
     db.execute_batch(include_str!("schema.sql")).unwrap();
