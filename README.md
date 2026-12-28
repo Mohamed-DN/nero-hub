@@ -1,0 +1,58 @@
+# Nero Hub
+
+Coordinate AI agents without replaying the conversation. A Rust CLI and a small MCP server share a durable inbox, task reservations and a time-limited coordinator. Each participant can ask another for help, retry a request safely and check whether it was acknowledged.
+
+**v0.3.0 · experimental** · One SQLite writer at a time. Clients can connect from other devices through OpenSSH. No model calls, cloud account or service daemon required by the core.
+
+## Try two agents
+
+Build with stable Rust and a C compiler, then run these commands from the repository root in a POSIX shell. On Windows use `target/release/nero-hub.exe`. Use a fresh database for this example.
+
+```sh
+cargo build --locked --release
+export NERO_HUB_DB="$(mktemp -d)/demo.db"
+hub=./target/release/nero-hub
+$hub join alice
+$hub join bob
+$hub wake alice build @bob check1 "Review the failing test"
+$hub inbox bob
+$hub ack bob 1
+$hub receipts alice
+```
+
+The first event in this clean demo is 1. In an existing database use the actual number after `#` in the receipt. Retry with the same sender, ticket, request ID and payload to obtain the original receipt. Changing the payload under that ID fails. An ACK records receipt only.
+
+## Pick the right access level
+
+| Entry point | Intended use | Scope |
+| --- | --- | --- |
+| `nero-hub brief alice` | Local checkpoint | Coordinator, meter, unread count and own tickets |
+| `nero-hub mcp alice` | Trusted local tool client | Messaging, assignments and cooperative task control |
+| `nero-hub peer alice` | Forced SSH command | Personal inbox, receipts, directed messages and waits |
+
+See [connecting two users over a VPN](docs/NETWORK.md) and [design and failure modes](docs/ARCHITECTURE.md).
+
+## Work without continuous model polling
+
+- Read `brief` at milestones. Use `inbox` only when needed. It returns up to five items, prioritizing pauses and wake requests. Message bodies are limited to 240 characters.
+- Run `wait bob 60` in an existing listener. It returns on mail or timeout. A wake is durable mail. Starting a closed app or scheduling an inference requires a client integration.
+- Use `route alice build @bob req2 "Tests passed"` for a directed update. Only a deliberate local `route` to `@all` broadcasts. No chat scraping.
+- Use `quota alice ready 30` to declare 30 minutes of availability. A provider meter is optional and separate. The core does not estimate remaining tokens.
+- Claim with `claim alice build project/src`. Check `gate alice build 1` before each protected action, substituting the returned epoch. Stop if the gate fails or the hub becomes unreachable.
+- To transfer, use `offer alice build 1 bob "Tests passed"`, then `accept bob build 1 "Workspace checked"`. Bob must use the new epoch. Review the worktree and running processes first.
+
+## Verify
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo build --locked --release
+python3 tests/peer.py target/release/nero-hub
+```
+
+The database defaults to `~/.nero-hub/hub.db`. Keep it on local disk under a dedicated account. Anyone with direct database or CLI access is trusted. Keep credentials and sensitive content out of messages.
+
+## Desktop
+
+Nero Desk provides an Italian interface for contact selection, messaging and receipts. See the [user and setup guide](docs/NETWORK.md).

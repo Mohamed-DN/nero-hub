@@ -1,0 +1,14 @@
+/target/
+*.exe
+*.db*
+*.sqlite*
+.env*
+*.key
+__pycache__/
+*.log
+*.local.*
+*.pem
+.venv/
+/dist/
+/build/
+*.spec
