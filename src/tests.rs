@@ -1,6 +1,24 @@
 use super::*;
 
 #[test]
+fn links_are_local_single_use_data() {
+    let mut db = setup();
+    let url = invoke(&mut db, "invite-link alice home", 10).unwrap();
+    assert!(url.starts_with("nerohub://join/v1/"));
+    let cmd = format!("connect coder lab {url}");
+    for bad in [
+        cmd.replace("nerohub:", "https:"),
+        format!("{cmd}?other"),
+        cmd.replace("/v1/", "/v2/"),
+    ] {
+        assert!(invoke(&mut db, &bad, 11).is_err());
+    }
+    let guest = invoke(&mut db, &cmd, 12).unwrap();
+    assert!(guest.contains("peer=alice"));
+    assert!(invoke(&mut db, &cmd, 13).is_err());
+}
+
+#[test]
 fn invite_rotation_expiry_and_single_use() {
     let mut db = setup();
     let mut go = |cmd: &str, t| invoke(&mut db, cmd, t);

@@ -156,7 +156,7 @@ fn run(db: &Db, args: &[String], now: i64) -> Result<String> {
     links::check_command(db, a, cmd)?;
     if matches!(
         cmd,
-        "invite" | "links" | "unlink" | "share" | "notes" | "revoke-invite"
+        "invite" | "invite-link" | "links" | "unlink" | "share" | "notes" | "revoke-invite"
     ) {
         return links::dispatch(db, a, cmd, rest, now);
     }
@@ -363,7 +363,7 @@ fn execute(db: &mut Db, args: &[String]) -> Result<String> {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.is_empty() || args[0] == "--help" {
-        println!("Nero Hub {} | invite connect links share notes unlink revoke-invite join quota brief inbox wait ack receipts wait-ack route tell wake leader prefer assign claim gate pause paused resume checkpoint renew offer accept release cancel session sessions knock target mcp peer",env!("CARGO_PKG_VERSION"));
+        println!("Nero Hub {} | invite invite-link connect links share notes unlink revoke-invite join quota brief inbox wait ack receipts wait-ack route tell wake leader prefer assign claim gate pause paused resume checkpoint renew offer accept release cancel session sessions knock target mcp peer",env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     let file = if let Some(path) = env::var_os("NERO_HUB_DB") {

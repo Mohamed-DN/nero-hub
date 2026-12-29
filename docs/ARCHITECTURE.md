@@ -1,5 +1,17 @@
 # Design notes
 
+## Database decision for multiple devices
+
+Keep the current SQLite WAL database on one host. Use the Rust CLI or a restricted peer over SSH. Never mount a live WAL database on a VPN share. This mode has one writer and needs no database server. See [SQLite WAL](https://sqlite.org/wal.html).
+
+For a managed multi-user deployment, use PostgreSQL 19 as the sole authority for assignments, session bindings, leases, message receipts and explicit knowledge grants. A local SQLite spool may retain unsent requests with stable request IDs. It must never acquire assignments offline. On reconnect, fetch committed state before continuing. A single authoritative writer avoids conflicting task ownership. Optional replicas serve reporting only. A failover procedure must fence the old primary and check pending leases.
+
+Bind authenticated user, device, project and session at the service boundary. Use transaction-local scope and [row policies](https://www.postgresql.org/docs/19/ddl-rowsecurity.html) for a non-owner role without BYPASSRLS. Clients never receive a database login. For cross-project notes require both endpoints to be linked. Exclude private-mode chats from persistent sharing. Keep device-specific provider IDs local.
+
+Queue claims use [SKIP LOCKED](https://www.postgresql.org/docs/19/sql-select.html), an expiry and a monotonically increasing epoch. Require that epoch for completion. Model execution and external effects still require idempotency. Use [NOTIFY](https://www.postgresql.org/docs/19/sql-notify.html) as an optional wake signal with no private payload. Always re-read durable rows on reconnect. Avoid adding a separate broker until measured queue latency warrants one.
+
+Run `python tests/pg_coordination.py` with Podman and a cached PostgreSQL 19 Alpine image. The disposable experiment tests concurrent claims, duplicate requests, stale acknowledgements and transaction scope. It simulates a trusted service setting tenant and recipient. Direct SQL clients could change those settings. This experiment provides neither authentication nor a production backend. Migration still needs backup and restore checks, an authenticated service, parity tests and a fenced cutover. The running CLI continues to use SQLite.
+
 ```mermaid
 flowchart LR
   A[Agent or Desk] -->|SSH over VPN| P[Actor-bound peer]

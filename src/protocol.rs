@@ -62,8 +62,17 @@ fn call(db: &mut Db, actor: &str, p: &Value, commands: &[&str]) -> Result<String
     execute(db, &args)
 }
 pub fn serve(db: &mut Db, actor: &str, peer: bool) -> Result<()> {
-    let commands = if peer { MAIL } else { COMMANDS };
     let actor = resolve(db, actor)?;
+    let commands: &[&str] = if let Some((_, active)) = links::guest_host(db, &actor)? {
+        check(active, "Session closed")?;
+        &[
+            "links", "notes", "share", "inbox", "receipts", "ack", "tell", "wait", "wait-ack",
+        ]
+    } else if peer {
+        MAIL
+    } else {
+        COMMANDS
+    };
     let mut input = io::stdin().lock();
     let mut output = io::stdout().lock();
     loop {

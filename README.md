@@ -9,7 +9,7 @@ Coordinate AI agents without replaying the conversation. A Rust CLI and a small 
 On one trusted hub, use a short project alias and a separate invitation for each chat. Each new connection gets its own mailbox even when multiple sessions use the same provider. The host must already be registered.
 
 ```sh
-nero-hub invite alice platform
+nero-hub invite-link alice platform
 # In the invited local chat, replace CODE with the one-time output
 nero-hub connect assistant database CODE
 # Keep the returned actor and handle in that chat. Substitute ACTOR below.
@@ -21,7 +21,9 @@ nero-hub share alice ACTOR tests "Verified with a populated database."
 nero-hub notes ACTOR
 ```
 
-An invite expires in 15 minutes. A new invite for the same host and project replaces the previous one. Cancel with `revoke-invite alice platform`. Update presence with `session ACTOR database HANDLE busy normal` at milestones. A stale presence after 30 minutes means the hub has no recent update. It does not prove that the chat ended.
+Paste the whole `nerohub://join/v1/…` link into the CODE argument of `connect` on the same hub. The link is data and never triggers a network request or an automatic OS action. Keep it private. An invite expires in 15 minutes. A new invite for the same host and project replaces the previous one. Cancel with `revoke-invite alice platform`. Update presence with `session ACTOR database HANDLE busy normal` at milestones. A stale presence after 30 minutes means the hub has no recent update. It does not prove that the chat ended.
+
+For another device, the hub operator can redeem the link on the host and bind the resulting guest ID to a dedicated restricted SSH key using the forced command in [NETWORK.md](docs/NETWORK.md). The guest peer offers only its own links, notes, share, inbox, receipts, ack, tell, wait and wait-ack. Keep each guest key separate. Never share the SQLite file across machines.
 
 Notes are explicit, pair-scoped plain text, at most 240 characters each. Exact repeats return the original receipt. Inbox notifications carry the topic and ID. Search the latest five matches or use `notes alice "#42"` for one item. Local MCP supports links, notes, share and unlink. SSH mail permissions are unchanged. Guests are excluded from Rust broadcasts, task assignment and leadership by default. A linked mailbox can exchange direct mail with its host. Use `unlink alice ACTOR` to remove both parties' shared notes and retire the guest. Direct mail and event metadata remain. This is logical removal, not secure erasure.
 

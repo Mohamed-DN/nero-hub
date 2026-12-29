@@ -9,11 +9,12 @@ from contextlib import ExitStack
 
 with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     env = dict(os.environ, NERO_HUB_DB=str(Path(tmp)/"test.db"))
-    def start(actor):
+    def start(actor, guest=False):
         if sys.argv[1] == "--ssh":
             cmd = ["ssh", "-T", "-F", sys.argv[2], actor, "ignored-command"]
         else:
-            subprocess.run([sys.argv[1],"join",actor],env=env,check=True)
+            if not guest:
+                subprocess.run([sys.argv[1],"join",actor],env=env,check=True)
             cmd = [sys.argv[1],"peer",actor]
         p = stack.enter_context(subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                                  env=env, text=True))
@@ -23,7 +24,10 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
         rpc("initialize",{})
         print('{"jsonrpc":"2.0","method":"notifications/initialized"}',file=p.stdin,flush=True)
         allowed = rpc("tools/list",{})["tools"][0]["inputSchema"]["properties"]["command"]["enum"]
-        assert set(allowed)=={"session","sessions","knock","target","ack","inbox","receipts","tell","wake","wait","wait-ack"}
+        if guest:
+            assert set(allowed)=={"links","notes","share","ack","inbox","receipts","tell","wait","wait-ack"}
+        else:
+            assert set(allowed)=={"session","sessions","knock","target","ack","inbox","receipts","tell","wake","wait","wait-ack"}
         def call(command,*args,error=False):
             result = rpc("tools/call",dict(name="nero",arguments=dict(command=command,args=args)))
             assert result["isError"] == error, result
@@ -52,4 +56,16 @@ with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
     assert alice("wait-ack",key,"0")=="ACK"
     bob("tell","task","alice","req2","reviewed")
     assert "reviewed" in alice("inbox")
+    if sys.argv[1] != "--ssh":
+        def cli(*args):
+            return subprocess.check_output([sys.argv[1],*args],env=env,text=True).strip()
+        link=cli("invite-link","alice","core")
+        guest=cli("connect","assistant","research",link).split()[0].split("=")[1]
+        chat=start(guest,guest=True)
+        chat("share","bob","test","not linked",error=True)
+        chat("session","other","new","busy","normal",error=True)
+        chat("share","alice","test","synthetic fixture")
+        assert "synthetic fixture" in cli("notes","alice")
+        cli("unlink","alice",guest)
+        chat("notes",error=True)
     print("Peer round trip and access checks passed")

@@ -16,6 +16,11 @@ pub fn connect(db: &Db, provider: &str, args: &[&str], now: i64) -> Result<Strin
         return Err("connect PROVIDER PROJECT CODE".into());
     };
     let project = id(project)?;
+    let code = code.strip_prefix("nerohub://join/v1/").unwrap_or(code);
+    check(
+        code.len() == 32 && code.bytes().all(|c| c.is_ascii_hexdigit()),
+        "Invalid invite link",
+    )?;
     check(provider.len() <= 24, "Short provider ID required")?;
     init(db)?;
     let (host, origin): (String, String) = db
@@ -54,7 +59,7 @@ pub fn connect(db: &Db, provider: &str, args: &[&str], now: i64) -> Result<Strin
     ))
 }
 
-fn guest_host(db: &Db, a: &str) -> Result<Option<(String, bool)>> {
+pub fn guest_host(db: &Db, a: &str) -> Result<Option<(String, bool)>> {
     if !a.starts_with("linked-") {
         return Ok(None);
     }
@@ -118,10 +123,11 @@ fn lines(rows: Vec<String>) -> String {
 pub fn dispatch(db: &Db, a: &str, cmd: &str, args: &[&str], now: i64) -> Result<String> {
     init(db)?;
     match (cmd,args) {
-        ("invite",[project])=>{
+        ("invite"|"invite-link",[project])=>{
             let p=id(project)?;
             db.execute("DELETE FROM link_invites WHERE expires<=? OR (host=? AND project=?)",params![now,a,p])?;
-            Ok(db.query_row("INSERT INTO link_invites VALUES(lower(hex(randomblob(16))),?,?,?) RETURNING code",params![a,p,now+900],|r|r.get(0))?)
+            let code:String=db.query_row("INSERT INTO link_invites VALUES(lower(hex(randomblob(16))),?,?,?) RETURNING code",params![a,p,now+900],|r|r.get(0))?;
+            Ok(if cmd=="invite-link"{format!("nerohub://join/v1/{code}")}else{code})
         }
         ("revoke-invite",[project])=>{
             db.execute("DELETE FROM link_invites WHERE host=? AND project=?",params![a,id(project)?])?;
