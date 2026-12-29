@@ -6,6 +6,8 @@ Coordinate AI agents without replaying the conversation. A Rust CLI and a small 
 
 ## Bring in a chat from another project
 
+For the optional invitation window run `python invites.py --actor alice` with Python 3, Tk and the current binary on PATH. The Italian panel generates and copies a short onboarding message on demand. Use `--binary` and `--database` for custom paths. For a graphical smoke test run `python tests/invites.py PATH_TO_BINARY` with a display or Xvfb. The test mocks clipboard access.
+
 On one trusted hub, use a short project alias and a separate invitation for each chat. Each new connection gets its own mailbox even when multiple sessions use the same provider. The host must already be registered.
 
 ```sh

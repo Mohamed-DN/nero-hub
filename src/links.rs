@@ -133,6 +133,11 @@ pub fn dispatch(db: &Db, a: &str, cmd: &str, args: &[&str], now: i64) -> Result<
             db.execute("DELETE FROM link_invites WHERE host=? AND project=?",params![a,id(project)?])?;
             Ok("REVOKED".into())
         }
+        ("revoke-invite",[project,link])=>{
+            let code=link.strip_prefix("nerohub://join/v1/").ok_or("Invalid link")?;
+            db.execute("DELETE FROM link_invites WHERE host=? AND project=? AND code=?",params![a,id(project)?,code])?;
+            Ok("REVOKED".into())
+        }
         ("links",[])=>{
             if !db.query_row("SELECT EXISTS(SELECT 1 FROM session_links WHERE active=1 AND (host=?1 OR guest=?1))",[a],|r|r.get::<_,bool>(0))? {return Ok("EMPTY".into());}
             let mut s=db.prepare("SELECT host,origin,guest,l.project,p.handle,p.state,p.load,p.updated FROM session_links l JOIN presence p ON p.actor=l.guest AND p.project=l.project WHERE active=1 AND (host=?1 OR guest=?1) ORDER BY l.rowid DESC")?;
