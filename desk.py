@@ -52,11 +52,18 @@ def activity(profile):
     uri=Path(profile["database"]).expanduser().resolve().as_uri()+"?mode=ro"
     with closing(sqlite3.connect(uri,uri=True,timeout=0.3)) as db:
         db.execute("PRAGMA query_only=ON")
-        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone():
-            return []
-        rows=db.execute("""SELECT d.id,d.project,e.ticket,d.actor,d.phase,d.updated
-            FROM deliveries d JOIN events e ON d.id=e.id ORDER BY d.updated DESC,d.id DESC LIMIT 10""").fetchall()
-    phases={"running":"Avvio richiesto","confirmed":"Risposta verificata","review":"Da verificare"}
+        tables={r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        rows=[]
+        if 'deliveries' in tables:
+            rows+=db.execute("""SELECT d.id,'CLI · '||d.project,e.ticket,d.actor,d.phase,d.updated
+                FROM deliveries d JOIN events e ON d.id=e.id ORDER BY d.updated DESC,d.id DESC LIMIT 10""").fetchall()
+        if 'desktop_queue' in tables:
+            rows+=db.execute("""SELECT q.id,'App desktop',e.ticket,m.recipient,q.phase,q.updated
+                FROM desktop_queue q JOIN events e USING(id) JOIN mail m USING(id)
+                ORDER BY q.updated DESC,q.id DESC LIMIT 10""").fetchall()
+        rows=sorted(rows,key=lambda r:(r[5],r[0]),reverse=True)[:10]
+    phases={"running":"Avvio richiesto","confirmed":"Risposta verificata","review":"Da verificare",
+            "queued":"In coda","sending":"Invio in corso","sent":"Inviato","acked":"Ricevuto nell’app","expired":"Scaduto"}
     return [(f"#{n}",project,ticket,actor,phases.get(phase,"Sconosciuto"),
              datetime.fromtimestamp(ts).strftime("%d/%m %H:%M")) for n,project,ticket,actor,phase,ts in rows]
 
@@ -86,9 +93,9 @@ def main():
     if profile.get("operator_activity") and not profile.get("ssh"):
         root.geometry("900x740")
         root.minsize(790,660)
-        section=ttk.LabelFrame(panel,text="Attività degli agenti   ·   Ultime richieste CLI",padding=8)
+        section=ttk.LabelFrame(panel,text="Attività degli agenti   ·   App desktop e CLI",padding=8)
         section.grid(row=9,columnspan=3,sticky="ew",pady=(12,0))
-        headings=["ID","Progetto","Ticket","Agente","Stato","Ora locale"]
+        headings=["ID","Canale","Ticket","Agente","Stato","Ora locale"]
         history=ttk.Treeview(section,columns=headings,show="headings",height=3)
         for title,width in zip(headings,[55,115,155,115,155,100]):
             history.heading(title,text=title)
@@ -157,7 +164,7 @@ def main():
                     if not rows:
                         history.insert("","end",values=("", "Nessun dato" if rows==[] else "Non disponibile"))
                     for row in rows or []:
-                        history.insert("","end",values=row,tags=("confirmed",) if row[4]=="Risposta verificata" else ())
+                        history.insert("","end",values=row,tags=("confirmed",) if row[4] in ("Risposta verificata","Ricevuto nell’app") else ())
                 box.delete(0,"end")
                 if mail!="EMPTY":
                     for row in mail.splitlines():

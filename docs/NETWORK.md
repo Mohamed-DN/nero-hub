@@ -6,6 +6,8 @@ Open **NeroDesk**, select a contact and click **Invia**. **Richiedi attenzione**
 
 ## Administrator setup
 
+The local dashboard distinguishes CLI replies from desktop messages. A desktop bridge may report queued, sending, sent, acknowledged, expired or review-required states through the optional desktop_queue table. Acknowledgement comes from recipient mail state. The dashboard neither drives another application's UI nor exposes chat transcripts. For an example of a host-supported integration see [Antigravity sidecars](https://antigravity.google/docs/sidecars/).
+
 The local operator can enable the **Attività degli agenti** panel by adding `"operator_activity":true` to a trusted local profile. It reads the ten latest entries from the optional deliveries table on refresh. Each row shows the request, project, ticket, actor, delivery phase and timestamp on this device. A confirmed response means the adapter verified a reply. It does not imply the project task was completed. The panel omits message content and provider session identifiers. SSH profiles never read this table.
 
 Use one host and one database per trusted team. Keep SQLite and its WAL on the host. A device needs only a standard OpenSSH client and a configured alias. Neither public ingress nor network file sharing is required.
