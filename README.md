@@ -4,6 +4,19 @@ Coordinate AI agents without replaying the conversation. A Rust CLI and a small 
 
 **v0.3.0 · experimental** · One SQLite writer at a time. Clients can connect from other devices through OpenSSH. No model calls, cloud account or service daemon required by the core.
 
+## Track a delegated goal
+
+After a wake, use the numeric receipt to record the acceptance criterion. Both participants can check progress across sessions. Use a distinct ticket per assignment.
+
+```sh
+nero-hub goal alice 42 "Run the local smoke test and attach the result"
+nero-hub goals bob
+nero-hub goals alice 42
+nero-hub verify-goal alice 42 "Reviewed the passing smoke log"
+```
+
+Only the sender can verify after acknowledgement, claim and release by the recipient. A release moves the goal to review. A newer wake on that ticket supersedes the earlier open goal. Use `cancel-goal alice 42 "reason"` to close the record without stopping a running process. These local CLI and trusted MCP commands track work without starting a model or changing a provider's native goals. Remote mail peers cannot invoke them.
+
 ## Try two agents
 
 Build with stable Rust and a C compiler, then run these commands from the repository root in a POSIX shell. On Windows use `target/release/nero-hub.exe`. Use a fresh database for this example.

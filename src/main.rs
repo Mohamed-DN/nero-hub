@@ -6,6 +6,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+mod goals;
 mod protocol;
 mod sessions;
 mod tasks;
@@ -147,6 +148,9 @@ fn run(db: &Db, args: &[String], now: i64) -> Result<String> {
     }
     let actor = resolve(db, &a)?;
     let a = actor.as_str();
+    if matches!(cmd, "goal" | "goals" | "verify-goal" | "cancel-goal") {
+        return goals::dispatch(db, a, cmd, rest, now);
+    }
     if matches!(
         cmd,
         "session" | "sessions" | "knock" | "target" | "park" | "restart" | "unpark"

@@ -4,6 +4,10 @@ use serde_json::{json, Value};
 use std::io::{self, BufRead, Read, Write};
 
 const COMMANDS: &[&str] = &[
+    "goals",
+    "goal",
+    "verify-goal",
+    "cancel-goal",
     "park",
     "restart",
     "unpark",

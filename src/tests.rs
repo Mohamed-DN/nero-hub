@@ -1,5 +1,44 @@
 use super::*;
 #[test]
+fn newer_wake_cannot_complete_old_goal() {
+    let mut db = setup();
+    let receipt = invoke(&mut db, "wake alice x bob g start", 2).unwrap();
+    let n = receipt.split_once('#').unwrap().1;
+    let mut go = |cmd: &str| invoke(&mut db, &cmd.replace('@', n), 3);
+    go("goal alice @ qa").unwrap();
+    go("ack bob @").unwrap();
+    go("wake alice x bob again retry").unwrap();
+    go("claim bob x project/src").unwrap();
+    go("release bob x 1 tested").unwrap();
+    assert!(go("goals bob").unwrap().contains("superseded"));
+    assert!(go("verify-goal alice @ ok").is_err());
+    assert!(go("cancel-goal alice @ replaced")
+        .unwrap()
+        .contains("cancelled"));
+}
+#[test]
+fn goals_require_evidence() {
+    let mut db = setup();
+    let receipt = invoke(&mut db, "wake alice x bob g start", 2).unwrap();
+    let n = receipt.split_once('#').unwrap().1;
+    let mut go = |cmd: &str| invoke(&mut db, &cmd.replace('@', n), 3);
+    assert!(go("goal bob @ x").is_err());
+    assert!(go("goal alice @ qa").unwrap().contains("pending"));
+    assert_eq!(go("goals carol").unwrap(), "EMPTY");
+    go("ack bob @").unwrap();
+    assert!(go("goals bob").unwrap().contains("acked"));
+    go("claim bob x project/src").unwrap();
+    assert!(go("goals alice @").unwrap().contains("claimed"));
+    assert!(go("verify-goal alice @ ok").is_err());
+    go("release bob x 1 tests").unwrap();
+    assert!(go("goals alice").unwrap().contains("review"));
+    assert!(go("verify-goal bob @ ok").is_err());
+    assert!(go("verify-goal alice @ tested")
+        .unwrap()
+        .contains("verified"));
+    assert!(go("cancel-goal alice @ duplicate").is_err());
+}
+#[test]
 fn rotate_once_and_fence() {
     let mut db = setup();
     for (owner, helper) in [("alice", "bob"), ("bob", "carol"), ("carol", "alice")] {
