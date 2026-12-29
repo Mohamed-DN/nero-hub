@@ -6,6 +6,8 @@ Open **NeroDesk**, select a contact and click **Invia**. **Richiedi attenzione**
 
 ## Administrator setup
 
+The local operator can enable the **Attività degli agenti** panel by adding `"operator_activity":true` to a trusted local profile. It reads the ten latest entries from the optional deliveries table on refresh. Each row shows the request, project, ticket, actor, delivery phase and timestamp on this device. A confirmed response means the adapter verified a reply. It does not imply the project task was completed. The panel omits message content and provider session identifiers. SSH profiles never read this table.
+
 Use one host and one database per trusted team. Keep SQLite and its WAL on the host. A device needs only a standard OpenSSH client and a configured alias. Neither public ingress nor network file sharing is required.
 
 1. On a dedicated Linux account with no administrative privileges install the built binary at a fixed, administrator-controlled path. As that account run `nero-hub join alice-laptop` and `nero-hub join bob-workstation`. Assign one actor per user, agent and device. Avoid shared identities.

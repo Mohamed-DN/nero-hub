@@ -1,5 +1,8 @@
 """Small operator panel. No background polling and no shell interpolation."""
 import json
+import sqlite3
+from contextlib import closing
+from datetime import datetime
 import os
 from pathlib import Path
 import re
@@ -42,6 +45,21 @@ def request(profile, calls):
         raise ValueError("Richiesta rifiutata. Verifica contatto e ricevute.")
     return [r["content"][0]["text"] for r in results]
 
+def activity(profile):
+    """Local operator view. Never read conversation text or provider identifiers."""
+    if profile.get("ssh") or not profile.get("operator_activity"):
+        return []
+    uri=Path(profile["database"]).expanduser().resolve().as_uri()+"?mode=ro"
+    with closing(sqlite3.connect(uri,uri=True,timeout=0.3)) as db:
+        db.execute("PRAGMA query_only=ON")
+        if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='deliveries'").fetchone():
+            return []
+        rows=db.execute("""SELECT d.id,d.project,e.ticket,d.actor,d.phase,d.updated
+            FROM deliveries d JOIN events e ON d.id=e.id ORDER BY d.updated DESC,d.id DESC LIMIT 10""").fetchall()
+    phases={"running":"Avvio richiesto","confirmed":"Risposta verificata","review":"Da verificare"}
+    return [(f"#{n}",project,ticket,actor,phases.get(phase,"Sconosciuto"),
+             datetime.fromtimestamp(ts).strftime("%d/%m %H:%M")) for n,project,ticket,actor,phase,ts in rows]
+
 def main():
     root=tk.Tk()
     root.title("Nero Hub   /   Desk")
@@ -64,6 +82,22 @@ def main():
         root.mainloop()
         return
     status=tk.StringVar(value="Connessione in corso…")
+    history=None
+    if profile.get("operator_activity") and not profile.get("ssh"):
+        root.geometry("900x740")
+        root.minsize(790,660)
+        section=ttk.LabelFrame(panel,text="Attività degli agenti   ·   Ultime richieste CLI",padding=8)
+        section.grid(row=9,columnspan=3,sticky="ew",pady=(12,0))
+        headings=["ID","Progetto","Ticket","Agente","Stato","Ora locale"]
+        history=ttk.Treeview(section,columns=headings,show="headings",height=3)
+        for title,width in zip(headings,[55,115,155,115,155,100]):
+            history.heading(title,text=title)
+            history.column(title,width=width,minwidth=46,anchor="w")
+        scroll=ttk.Scrollbar(section,orient="vertical",command=history.yview)
+        history.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right",fill="y")
+        history.pack(fill="x",expand=True)
+        history.tag_configure("confirmed",foreground="#006550",background="#e3f5ef")
     ttk.Label(panel,textvariable=status).grid(row=0,columnspan=3,sticky="w",pady=(0,12))
     ttk.Label(panel,text="Destinatario  ").grid(row=1,column=0,sticky="w")
     dest=ttk.Combobox(panel,values=contacts,state="readonly")
@@ -104,13 +138,26 @@ def main():
         for b in (send,refresh,ack,entry):
             b.configure(state="disabled")
         status.set("Aggiornamento…")
-        future=pool.submit(request,profile,([action] if action else [])+[("inbox",),("receipts",)])
+        def fetch():
+            messages=request(profile,([action] if action else [])+[("inbox",),("receipts",)])
+            try:
+                return messages, activity(profile)
+            except (OSError,ValueError,sqlite3.Error,OverflowError):
+                return messages,None
+        future=pool.submit(fetch)
         def finish():
             if not future.done():
                 root.after(60,finish)
                 return
             try:
-                *result,mail,sent=future.result()
+                messages,rows=future.result()
+                *result,mail,sent=messages
+                if history is not None:
+                    history.delete(*history.get_children())
+                    if not rows:
+                        history.insert("","end",values=("", "Nessun dato" if rows==[] else "Non disponibile"))
+                    for row in rows or []:
+                        history.insert("","end",values=row,tags=("confirmed",) if row[4]=="Risposta verificata" else ())
                 box.delete(0,"end")
                 if mail!="EMPTY":
                     for row in mail.splitlines():
