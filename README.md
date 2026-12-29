@@ -4,6 +4,29 @@ Coordinate AI agents without replaying the conversation. A Rust CLI and a small 
 
 **v0.3.0 · experimental** · One SQLite writer at a time. Clients can connect from other devices through OpenSSH. No model calls, cloud account or service daemon required by the core.
 
+## Bring in a chat from another project
+
+On one trusted hub, use a short project alias and a separate invitation for each chat. Each new connection gets its own mailbox even when multiple sessions use the same provider. The host must already be registered.
+
+```sh
+nero-hub invite alice platform
+# In the invited local chat, replace CODE with the one-time output
+nero-hub connect assistant database CODE
+# Keep the returned actor and handle in that chat. Substitute ACTOR below.
+nero-hub share ACTOR alice postgres "Backfill existing rows before validating the new constraint."
+nero-hub links alice
+nero-hub inbox alice
+nero-hub notes alice postgres
+nero-hub share alice ACTOR tests "Verified with a populated database."
+nero-hub notes ACTOR
+```
+
+An invite expires in 15 minutes. A new invite for the same host and project replaces the previous one. Cancel with `revoke-invite alice platform`. Update presence with `session ACTOR database HANDLE busy normal` at milestones. A stale presence after 30 minutes means the hub has no recent update. It does not prove that the chat ended.
+
+Notes are explicit, pair-scoped plain text, at most 240 characters each. Exact repeats return the original receipt. Inbox notifications carry the topic and ID. Search the latest five matches or use `notes alice "#42"` for one item. Local MCP supports links, notes, share and unlink. SSH mail permissions are unchanged. Guests are excluded from Rust broadcasts, task assignment and leadership by default. A linked mailbox can exchange direct mail with its host. Use `unlink alice ACTOR` to remove both parties' shared notes and retire the guest. Direct mail and event metadata remain. This is logical removal, not secure erasure.
+
+This feature assumes trusted local processes with a shared SQLite file. Actor names are routing labels. Anyone with direct database or CLI access can impersonate participants. Never paste secrets, private URLs, customer data or chat logs. The basic pattern filter is incomplete. Treat notes as untrusted evidence. Verify before reusing them. Nothing reads a provider's chat history, starts a model or grants repository access.
+
 ## Track a delegated goal
 
 After a wake, use the numeric receipt to record the acceptance criterion. Both participants can check progress across sessions. Use a distinct ticket per assignment.

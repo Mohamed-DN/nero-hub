@@ -7,6 +7,7 @@ use std::{
 };
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 mod goals;
+mod links;
 mod protocol;
 mod sessions;
 mod tasks;
@@ -49,6 +50,7 @@ fn event(
     db.execute("INSERT INTO events(ts,actor,kind,ticket,note) VALUES(strftime('%Y-%m-%dT%H:%M:%SZ','now'),?,?,?,?)",params![actor,kind,ticket,text])?;
     let n = db.last_insert_rowid();
     if let Some(dest) = to {
+        links::check_delivery(db, actor, dest)?;
         db.execute(
             "INSERT INTO mail(id,recipient) VALUES(?,?)",
             params![n, dest],
@@ -118,6 +120,9 @@ fn run(db: &Db, args: &[String], now: i64) -> Result<String> {
     };
     let cmd = *cmd;
     let a = id(user)?;
+    if cmd == "connect" {
+        return links::connect(db, &a, rest, now);
+    }
     if cmd == "join" {
         check(rest.len() <= 2 && a != "all", "join ACTOR [BUCKET [ALIAS]]")?;
         let bucket = id(rest.first().unwrap_or(&a.as_str()))?;
@@ -148,6 +153,13 @@ fn run(db: &Db, args: &[String], now: i64) -> Result<String> {
     }
     let actor = resolve(db, &a)?;
     let a = actor.as_str();
+    links::check_command(db, a, cmd)?;
+    if matches!(
+        cmd,
+        "invite" | "links" | "unlink" | "share" | "notes" | "revoke-invite"
+    ) {
+        return links::dispatch(db, a, cmd, rest, now);
+    }
     if matches!(cmd, "goal" | "goals" | "verify-goal" | "cancel-goal") {
         return goals::dispatch(db, a, cmd, rest, now);
     }
@@ -277,7 +289,8 @@ fn run(db: &Db, args: &[String], now: i64) -> Result<String> {
             check(elect(db, now)? == (a.to_string(), term), "Stale leader")?;
         }
         let targets = if *who == "@all" && cmd == "route" {
-            db.prepare("SELECT actor FROM roster WHERE actor<>? ORDER BY actor")?
+            links::init(db)?;
+            db.prepare("SELECT actor FROM roster WHERE actor<>? AND actor NOT IN (SELECT guest FROM session_links) ORDER BY actor")?
                 .query_map([a], |r| r.get::<_, String>(0))?
                 .collect::<rusqlite::Result<Vec<_>>>()?
         } else {
@@ -313,6 +326,7 @@ fn execute(db: &mut Db, args: &[String]) -> Result<String> {
         check(args.len() == 4, "wait-ack ACTOR ID SECONDS")?;
         let stop = Instant::now() + Duration::from_secs(args[3].parse::<u64>()?.min(300));
         let a = resolve(db, &args[1])?;
+        links::check_command(db, &a, "wait-ack")?;
         loop {
             let seen: bool = db.query_row(
                 "SELECT seen FROM mail JOIN events USING(id) WHERE actor=? AND id=?",
@@ -333,6 +347,7 @@ fn execute(db: &mut Db, args: &[String]) -> Result<String> {
         let stop = Instant::now() + Duration::from_secs(args[2].parse::<u64>()?.min(300));
         let a = resolve(db, &args[1])?;
         loop {
+            links::check_command(db, &a, "wait")?;
             let s = inbox(db, &a)?;
             if s != "EMPTY" || Instant::now() >= stop {
                 return Ok(s);
@@ -348,7 +363,7 @@ fn execute(db: &mut Db, args: &[String]) -> Result<String> {
 fn main() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     if args.is_empty() || args[0] == "--help" {
-        println!("Nero Hub {} | join quota brief inbox wait ack receipts wait-ack route tell wake leader prefer assign claim gate pause paused resume checkpoint renew offer accept release cancel session sessions knock target mcp peer",env!("CARGO_PKG_VERSION"));
+        println!("Nero Hub {} | invite connect links share notes unlink revoke-invite join quota brief inbox wait ack receipts wait-ack route tell wake leader prefer assign claim gate pause paused resume checkpoint renew offer accept release cancel session sessions knock target mcp peer",env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
     let file = if let Some(path) = env::var_os("NERO_HUB_DB") {

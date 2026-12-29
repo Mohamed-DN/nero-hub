@@ -1,4 +1,68 @@
 use super::*;
+
+#[test]
+fn invite_rotation_expiry_and_single_use() {
+    let mut db = setup();
+    let mut go = |cmd: &str, t| invoke(&mut db, cmd, t);
+    let old = go("invite alice lab", 1).unwrap();
+    let code = go("invite alice lab", 2).unwrap();
+    assert!(go(&format!("connect bob other {old}"), 3).is_err());
+    assert!(go(&format!("connect bob other {code}"), 902).is_err());
+    let code = go("invite alice lab", 903).unwrap();
+    go("revoke-invite alice lab", 904).unwrap();
+    assert!(go(&format!("connect bob other {code}"), 905).is_err());
+    let code = go("invite alice lab", 906).unwrap();
+    let cmd = format!("connect bob other {code}");
+    go(&cmd, 907).unwrap();
+    assert!(go(&cmd, 908).is_err());
+    assert_eq!(go("links bob", 909).unwrap(), "EMPTY");
+}
+
+#[test]
+fn independent_mailboxes_and_pair_only_notes() {
+    let mut db = setup();
+    let mut go = |cmd: &str| invoke(&mut db, cmd, 10);
+    let mut connect = || {
+        let code = go("invite alice lab").unwrap();
+        let result = go(&format!("connect bob other {code}")).unwrap();
+        result.split_whitespace().next().unwrap()[6..].to_string()
+    };
+    let a = connect();
+    let b = connect();
+    assert_ne!(a, b);
+    assert!(go(&format!("links {a}")).unwrap().contains("alice@lab"));
+    assert!(go(&format!("tell {a} x carol q test")).is_err());
+    assert!(go(&format!("tell carol x {a} q test")).is_err());
+    assert!(go(&format!("share {a} alice db password=example")).is_err());
+    assert!(go(&format!("share {a} alice db {}", "a".repeat(241))).is_err());
+    let send = format!("share {a} alice sql Backfill");
+    let r = go(&send).unwrap();
+    let key = r.strip_prefix("alice").unwrap();
+    assert!(go(&format!("notes alice {key}"))
+        .unwrap()
+        .contains("Backfill"));
+    assert_eq!(go(&format!("notes {b} {key}")).unwrap(), "EMPTY");
+    assert_eq!(go(&send).unwrap(), r);
+    assert_eq!(
+        go("notes alice SQL").unwrap().matches("Backfill").count(),
+        1
+    );
+    assert!(!go("inbox alice").unwrap().contains("Backfill"));
+    assert_eq!(go("notes carol").unwrap(), "EMPTY");
+    assert_eq!(go(&format!("notes {b}")).unwrap(), "EMPTY");
+    go("route alice x @all broad test").unwrap();
+    assert_eq!(go(&format!("inbox {a}")).unwrap(), "EMPTY");
+    go(&format!("share alice {a} sql thanks")).unwrap();
+    assert!(go(&format!("notes {a} thanks"))
+        .unwrap()
+        .contains("alice@lab"));
+    assert!(go(&format!("unlink carol {a}")).is_err());
+    go(&format!("unlink alice {a}")).unwrap();
+    assert!(go(&send).is_err());
+    assert!(go(&format!("inbox {a}")).is_err());
+    assert_eq!(go("notes alice").unwrap(), "EMPTY");
+    assert!(go(&format!("share {b} alice db independent")).is_ok());
+}
 #[test]
 fn newer_wake_cannot_complete_old_goal() {
     let mut db = setup();
